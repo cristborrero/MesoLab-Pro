@@ -67,7 +67,7 @@ export function CashOnDeliveryModal({
 
   const total = selectedPresentation.price * quantity;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!nombre.trim() || !telefono.trim() || !ciudad.trim() || !direccion.trim()) {
       alert("Por favor completa todos los campos requeridos para coordinar la entrega.");
@@ -75,13 +75,45 @@ export function CashOnDeliveryModal({
     }
 
     setIsSubmitting(true);
-    const code = `MLP-${Math.floor(100000 + Math.random() * 900000)}`;
-    setOrderCode(code);
+    try {
+      const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          paymentMethod: "cod",
+          customer: {
+            firstName: nombre.trim(),
+            phone: telefono.trim(),
+            address: direccion.trim(),
+            neighborhood: barrio.trim(),
+            city: ciudad.trim(),
+            department: departamento,
+            notes: [selectedPresentation.label ? `Presentación: ${selectedPresentation.label}` : "", notas.trim()]
+              .filter(Boolean)
+              .join(" | "),
+          },
+          items: [
+            {
+              productId: Number(product.id),
+              quantity,
+            },
+          ],
+        }),
+      });
 
-    setTimeout(() => {
-      setIsSubmitting(false);
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        alert(data?.error || "No pudimos registrar el pedido. Por favor intenta nuevamente.");
+        return;
+      }
+
+      setOrderCode(`MLP-${data.orderNumber}`);
       setOrderConfirmed(true);
-    }, 600);
+    } catch {
+      alert("Error de conexión al registrar el pedido. Por favor intenta nuevamente.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleWhatsAppConfirmation = () => {

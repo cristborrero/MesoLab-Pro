@@ -29,9 +29,38 @@ export function ProductDetailClient({ product }: ProductDetailClientProps) {
     (p) => p.id === selectedPresentation
   )!;
 
-  // Imagen activa: primero la de la variación, luego la del producto, luego placeholder
+  const galleryImages = Array.from(
+    new Set(
+      [
+        currentPresentation?.image,
+        ...(product.images ?? []),
+        product.image,
+      ].filter((src): src is string => Boolean(src))
+    )
+  );
+
+  const [selectedImage, setSelectedImage] = useState<string | null>(
+    galleryImages[0] ?? null
+  );
+
   const activeImage =
-    currentPresentation?.image || product.image || null;
+    selectedImage && galleryImages.includes(selectedImage)
+      ? selectedImage
+      : galleryImages[0] ?? null;
+
+  const activeIndex = activeImage ? galleryImages.indexOf(activeImage) : 0;
+
+  const handlePrevImage = () => {
+    if (galleryImages.length <= 1) return;
+    const nextIdx = (activeIndex - 1 + galleryImages.length) % galleryImages.length;
+    setSelectedImage(galleryImages[nextIdx]);
+  };
+
+  const handleNextImage = () => {
+    if (galleryImages.length <= 1) return;
+    const nextIdx = (activeIndex + 1) % galleryImages.length;
+    setSelectedImage(galleryImages[nextIdx]);
+  };
 
   const handleAddToCart = () => {
     addItem(product, selectedPresentation, quantity);
@@ -43,38 +72,94 @@ export function ProductDetailClient({ product }: ProductDetailClientProps) {
       {/* Product Info */}
       <section className="bg-white py-8 lg:py-16">
         <div className="mx-auto grid max-w-7xl gap-8 px-4 lg:grid-cols-2 lg:gap-16 lg:px-8">
-          {/* Image */}
-          <div className="flex items-center justify-center rounded-[var(--radius-xl)] bg-gradient-to-b from-[#F9FAFB] to-[#F3F4F6] lg:aspect-square border border-border/40 overflow-hidden relative min-h-[320px]">
-            {activeImage ? (
-              <Image
-                src={activeImage}
-                alt={`${product.name} - ${currentPresentation?.label || ""}`}
-                fill
-                className="object-contain p-6 mix-blend-multiply"
-                sizes="(max-width: 1024px) 100vw, 50vw"
-                priority
-              />
-            ) : (
-              <svg
-                className="h-48 w-48 text-navy/10"
-                viewBox="0 0 100 100"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-              >
-                <path d="M35 25h30v6H35v-6z" fill="currentColor" />
-                <path d="M42 31h16v16h-12V31z" fill="currentColor" opacity="0.5" />
-                <path
-                  d="M32 47c0-3 3-5 5-5h26c2 0 5 2 5 5v36c0 4-4 8-8 8H40c-4 0-8-4-8-8V47z"
-                  stroke="currentColor"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
+          {/* Image Gallery */}
+          <div className="flex flex-col gap-3">
+            <div className="group flex items-center justify-center rounded-[var(--radius-xl)] bg-gradient-to-b from-[#F9FAFB] to-[#F3F4F6] lg:aspect-square border border-border/40 overflow-hidden relative min-h-[320px]">
+              {activeImage ? (
+                <Image
+                  src={activeImage}
+                  alt={`${product.name} - ${currentPresentation?.label || ""}`}
+                  fill
+                  className="object-contain p-6 mix-blend-multiply transition-opacity duration-300"
+                  sizes="(max-width: 1024px) 100vw, 50vw"
+                  priority
                 />
-                <line x1="40" y1="55" x2="48" y2="55" stroke="currentColor" strokeWidth="2" />
-                <line x1="40" y1="63" x2="54" y2="63" stroke="currentColor" strokeWidth="2" />
-                <line x1="40" y1="71" x2="48" y2="71" stroke="currentColor" strokeWidth="2" />
-                <line x1="40" y1="79" x2="54" y2="79" stroke="currentColor" strokeWidth="2" />
-              </svg>
+              ) : (
+                <svg
+                  className="h-48 w-48 text-navy/10"
+                  viewBox="0 0 100 100"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path d="M35 25h30v6H35v-6z" fill="currentColor" />
+                  <path d="M42 31h16v16h-12V31z" fill="currentColor" opacity="0.5" />
+                  <path
+                    d="M32 47c0-3 3-5 5-5h26c2 0 5 2 5 5v36c0 4-4 8-8 8H40c-4 0-8-4-8-8V47z"
+                    stroke="currentColor"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <line x1="40" y1="55" x2="48" y2="55" stroke="currentColor" strokeWidth="2" />
+                  <line x1="40" y1="63" x2="54" y2="63" stroke="currentColor" strokeWidth="2" />
+                  <line x1="40" y1="71" x2="48" y2="71" stroke="currentColor" strokeWidth="2" />
+                  <line x1="40" y1="79" x2="54" y2="79" stroke="currentColor" strokeWidth="2" />
+                </svg>
+              )}
+
+              {galleryImages.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handlePrevImage}
+                    aria-label="Imagen anterior"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-navy shadow-sm border border-border/50 opacity-0 transition-opacity group-hover:opacity-100 hover:bg-white cursor-pointer"
+                  >
+                    <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleNextImage}
+                    aria-label="Imagen siguiente"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-navy shadow-sm border border-border/50 opacity-0 transition-opacity group-hover:opacity-100 hover:bg-white cursor-pointer"
+                  >
+                    <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+                    </svg>
+                  </button>
+                </>
+              )}
+            </div>
+
+            {galleryImages.length > 1 && (
+              <div className="flex gap-2.5 overflow-x-auto pb-1">
+                {galleryImages.map((imgSrc, idx) => {
+                  const isActive = imgSrc === activeImage;
+                  return (
+                    <button
+                      key={imgSrc}
+                      type="button"
+                      onClick={() => setSelectedImage(imgSrc)}
+                      aria-label={`Ver imagen ${idx + 1} de ${product.name}`}
+                      className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-[var(--radius-md)] bg-[#F9FAFB] border transition-all cursor-pointer ${
+                        isActive
+                          ? "border-teal-accessible ring-2 ring-teal-accessible/30"
+                          : "border-border/50 opacity-70 hover:opacity-100"
+                      }`}
+                    >
+                      <Image
+                        src={imgSrc}
+                        alt={`${product.name} miniatura ${idx + 1}`}
+                        fill
+                        className="object-contain p-1.5 mix-blend-multiply"
+                        sizes="64px"
+                      />
+                    </button>
+                  );
+                })}
+              </div>
             )}
           </div>
 

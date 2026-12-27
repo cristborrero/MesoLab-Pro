@@ -70,7 +70,7 @@ export async function wcFetch(endpoint: string): Promise<unknown> {
         Authorization: `Basic ${auth}`,
         "Content-Type": "application/json",
       },
-      next: { revalidate: 3600 },
+      next: { revalidate: 60 },
       signal: controller.signal,
     });
     if (!res.ok) throw new Error(`WC API error: ${res.status}`);
