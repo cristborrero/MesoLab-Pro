@@ -119,7 +119,12 @@ export async function POST(req: NextRequest) {
   const timeout = setTimeout(() => controller.abort(), 15000);
 
   try {
-    const res = await fetch(`${WC_URL}/wp-json/wc/v3/orders`, {
+    const baseUrl = WC_URL.replace(/\/+$/, "");
+    const ordersUrl = baseUrl.endsWith("/wp-json/wc/v3")
+      ? `${baseUrl}/orders`
+      : `${baseUrl}/wp-json/wc/v3/orders`;
+
+    const res = await fetch(ordersUrl, {
       method: "POST",
       headers: {
         Authorization: `Basic ${auth}`,
