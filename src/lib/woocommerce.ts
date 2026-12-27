@@ -134,22 +134,17 @@ export function mapWooCommerceProductToFrontend(
     images = [image, ...varImages.filter((src) => src !== image)];
   }
 
-  // Si no hay variaciones, usar fallback o precio base del producto simple
-  if (presentations.length === 0) {
-    const fallbackPres = fallback?.presentations;
-    if (fallbackPres && fallbackPres.length > 0) {
-      presentations = fallbackPres;
-    } else if (wcProduct.price) {
-      presentations = [
-        {
-          id: `pres-${wcProduct.id}`,
-          label: "Unidad",
-          price: parseInt(wcProduct.price) || 0,
-          sku: wcProduct.sku || "",
-          inStock: wcProduct.stock_status === "instock",
-        },
-      ];
-    }
+  // Si no hay variaciones reales en WooCommerce, usar únicamente el producto simple (sin inventar packs/ofertas de fallback)
+  if (presentations.length === 0 && wcProduct.price) {
+    presentations = [
+      {
+        id: `pres-${wcProduct.id}`,
+        label: "Unidad",
+        price: parseInt(wcProduct.price) || 0,
+        sku: wcProduct.sku || "",
+        inStock: wcProduct.stock_status === "instock",
+      },
+    ];
   }
   
   const wcShortDesc = stripHtml(wcProduct.short_description);
