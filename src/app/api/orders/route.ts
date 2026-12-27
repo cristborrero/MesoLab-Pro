@@ -26,6 +26,9 @@ interface CreateOrderBody {
   };
   items?: OrderItemInput[];
   paymentMethod?: "cod" | "transfer";
+  couponCode?: string;
+  volumeDiscountAmount?: number;
+  volumeDiscountLabel?: string;
 }
 
 export async function POST(req: NextRequest) {
@@ -111,6 +114,22 @@ export async function POST(req: NextRequest) {
       ...(item.variationId ? { variation_id: Number(item.variationId) } : {}),
       quantity: Math.max(1, Number(item.quantity) || 1),
     })),
+    ...(body.couponCode?.trim()
+      ? { coupon_lines: [{ code: body.couponCode.trim() }] }
+      : {}),
+    ...(body.volumeDiscountAmount && body.volumeDiscountAmount > 0
+      ? {
+          fee_lines: [
+            {
+              name:
+                body.volumeDiscountLabel?.trim() ||
+                "Descuento por volumen",
+              total: (-Math.round(body.volumeDiscountAmount)).toString(),
+              tax_status: "none",
+            },
+          ],
+        }
+      : {}),
     customer_note: noteLines.join(" | "),
   };
 

@@ -53,7 +53,21 @@ export function CashOnDeliveryModal({
   isOpen,
   onClose,
 }: CashOnDeliveryModalProps) {
-  const [quantity, setQuantity] = useState(initialQuantity);
+  const [tier, setTier] = useState<"1" | "2" | "3" | "wholesale">(
+    initialQuantity === 2 ? "2" : initialQuantity === 3 ? "3" : initialQuantity >= 4 ? "wholesale" : "1"
+  );
+  const [wholesaleQty, setWholesaleQty] = useState(
+    initialQuantity >= 4 ? initialQuantity : 4
+  );
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<{
+    code: string;
+    discountType: string;
+    amount: number;
+  } | null>(null);
+  const [couponError, setCouponError] = useState("");
+  const [isValidatingCoupon, setIsValidatingCoupon] = useState(false);
+
   const [nombre, setNombre] = useState("");
   const [telefono, setTelefono] = useState("");
   const [departamento, setDepartamento] = useState("Bogotá D.C.");
@@ -65,7 +79,61 @@ export function CashOnDeliveryModal({
   const [orderConfirmed, setOrderConfirmed] = useState(false);
   const [orderCode, setOrderCode] = useState("");
 
-  const total = selectedPresentation.price * quantity;
+  const quantity =
+    tier === "1"
+      ? 1
+      : tier === "2"
+        ? 2
+        : tier === "3"
+          ? 3
+          : Math.max(4, wholesaleQty);
+
+  const subtotal = selectedPresentation.price * quantity;
+  const volumeDiscountRate = tier === "2" ? 0.15 : tier === "3" ? 0.25 : 0;
+  const volumeDiscountAmount = Math.round(subtotal * volumeDiscountRate);
+  const afterVolume = subtotal - volumeDiscountAmount;
+
+  const couponDiscountAmount = appliedCoupon
+    ? appliedCoupon.discountType === "percent"
+      ? Math.round(afterVolume * (appliedCoupon.amount / 100))
+      : appliedCoupon.discountType === "fixed_product"
+        ? Math.min(afterVolume, Math.round(appliedCoupon.amount * quantity))
+        : Math.min(afterVolume, Math.round(appliedCoupon.amount))
+    : 0;
+
+  const total = Math.max(0, afterVolume - couponDiscountAmount);
+
+  const handleApplyCoupon = async () => {
+    const code = couponInput.trim();
+    if (!code) {
+      setCouponError("Ingresa un código de cupón.");
+      return;
+    }
+    setIsValidatingCoupon(true);
+    setCouponError("");
+    try {
+      const res = await fetch("/api/coupons/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, subtotal: afterVolume }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        setAppliedCoupon(null);
+        setCouponError(data?.error || "Cupón no válido.");
+        return;
+      }
+      setAppliedCoupon({
+        code: data.code,
+        discountType: data.discountType,
+        amount: data.amount,
+      });
+    } catch {
+      setCouponError("Error de conexión al validar el cupón.");
+    } finally {
+      setIsValidatingCoupon(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,6 +166,13 @@ export function CashOnDeliveryModal({
               quantity,
             },
           ],
+          ...(appliedCoupon ? { couponCode: appliedCoupon.code } : {}),
+          ...(volumeDiscountAmount > 0
+            ? {
+                volumeDiscountAmount,
+                volumeDiscountLabel: `Descuento por volumen (${Math.round(volumeDiscountRate * 100)}%)`,
+              }
+            : {}),
         }),
       });
 
@@ -209,28 +284,196 @@ export function CashOnDeliveryModal({
                       </p>
                       <div className="mt-1 flex items-center justify-between">
                         <span className="font-mono text-sm font-bold text-teal-dark">
-                          {formatPrice(selectedPresentation.price)} COP
+                          {formatPrice(selectedPresentation.price)} COP c/u
                         </span>
-                        {/* Stepper */}
-                        <div className="flex items-center rounded-md border border-border bg-white scale-90 origin-right">
+                        <span className="rounded-full bg-navy/5 px-2.5 py-0.5 font-label text-xs font-semibold text-navy">
+                          {quantity} {quantity === 1 ? "unidad" : "unidades"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 1. Elige tu cantidad */}
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-teal-accessible text-[11px] font-bold text-white">
+                        1
+                      </span>
+                      <span className="font-display text-xs font-bold uppercase tracking-wider text-navy">
+                        Elige tu cantidad
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2">
+                      {[
+                        {
+                          id: "1" as const,
+                          title: "Comprar 1 Unidad",
+                          price: selectedPresentation.price,
+                          discount: null,
+                          badge: "Oferta Especial",
+                          badgeClass: "bg-navy text-white",
+                        },
+                        {
+                          id: "2" as const,
+                          title: "Comprar 2 Unidades",
+                          price: Math.round(selectedPresentation.price * 2 * 0.85),
+                          discount: "-15%",
+                          badge: "Más Vendido",
+                          badgeClass: "bg-amber-500 text-white",
+                        },
+                        {
+                          id: "3" as const,
+                          title: "Comprar 3 Unidades",
+                          price: Math.round(selectedPresentation.price * 3 * 0.75),
+                          discount: "-25%",
+                          badge: "Mayor Ahorro",
+                          badgeClass: "bg-teal-accessible text-white",
+                        },
+                      ].map((opt) => {
+                        const selected = tier === opt.id;
+                        return (
                           <button
+                            key={opt.id}
                             type="button"
-                            onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                            className="px-2 py-0.5 text-muted hover:bg-surface text-sm"
+                            onClick={() => setTier(opt.id)}
+                            className={`relative flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left transition-all cursor-pointer ${
+                              selected
+                                ? "border-navy bg-navy/[0.03] ring-1 ring-navy"
+                                : "border-border/70 bg-white hover:border-navy/40"
+                            }`}
                           >
-                            −
+                            <span
+                              className={`absolute -top-2 right-3 rounded-full px-2 py-0.5 font-label text-[10px] font-bold uppercase tracking-wide ${opt.badgeClass}`}
+                            >
+                              {opt.badge}
+                            </span>
+                            <div className="flex items-center gap-3">
+                              <span
+                                className={`flex h-4 w-4 items-center justify-center rounded-full border ${
+                                  selected
+                                    ? "border-navy bg-navy text-white"
+                                    : "border-border bg-white"
+                                }`}
+                              >
+                                {selected && (
+                                  <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                                )}
+                              </span>
+                              <div>
+                                <p className="font-label text-xs font-bold uppercase text-navy">
+                                  {opt.title}
+                                </p>
+                                <div className="flex items-center gap-2">
+                                  <span className="font-mono text-sm font-bold text-navy">
+                                    {formatPrice(opt.price)}
+                                  </span>
+                                  {opt.discount && (
+                                    <span className="rounded bg-amber-100 px-1.5 py-0.5 font-label text-[10px] font-bold text-amber-800">
+                                      {opt.discount}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
                           </button>
-                          <span className="px-2.5 font-bold text-xs text-navy">{quantity}</span>
-                          <button
-                            type="button"
-                            onClick={() => setQuantity(quantity + 1)}
-                            className="px-2 py-0.5 text-muted hover:bg-surface text-sm"
-                          >
-                            +
-                          </button>
+                        );
+                      })}
+
+                      {/* Opción Al por mayor */}
+                      <div
+                        onClick={() => setTier("wholesale")}
+                        className={`relative flex flex-col gap-2 rounded-xl border px-3.5 py-2.5 transition-all cursor-pointer ${
+                          tier === "wholesale"
+                            ? "border-navy bg-navy/[0.03] ring-1 ring-navy"
+                            : "border-border/70 bg-white hover:border-navy/40"
+                        }`}
+                      >
+                        <span className="absolute -top-2 right-3 rounded-full bg-navy/80 px-2 py-0.5 font-label text-[10px] font-bold uppercase tracking-wide text-white">
+                          Mayorista
+                        </span>
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-3">
+                            <span
+                              className={`flex h-4 w-4 items-center justify-center rounded-full border ${
+                                tier === "wholesale"
+                                  ? "border-navy bg-navy text-white"
+                                  : "border-border bg-white"
+                              }`}
+                            >
+                              {tier === "wholesale" && (
+                                <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                              )}
+                            </span>
+                            <div>
+                              <p className="font-label text-xs font-bold uppercase text-navy">
+                                Compra al por mayor (4+ Uds)
+                              </p>
+                              <p className="font-label text-[11px] text-muted">
+                                Ingresa la cantidad y aplica tu cupón mayorista
+                              </p>
+                            </div>
+                          </div>
+                          {tier === "wholesale" && (
+                            <input
+                              type="number"
+                              min={4}
+                              max={500}
+                              value={wholesaleQty}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={(e) =>
+                                setWholesaleQty(Math.max(4, parseInt(e.target.value) || 4))
+                              }
+                              className="w-20 rounded-lg border border-navy/40 bg-white px-2.5 py-1 text-center font-mono text-sm font-bold text-navy focus:outline-none focus:ring-1 focus:ring-navy"
+                            />
+                          )}
                         </div>
                       </div>
                     </div>
+                  </div>
+
+                  {/* Cupón de descuento */}
+                  <div className="flex flex-col gap-1.5 rounded-xl bg-surface/70 p-3 border border-border/50">
+                    <label className="font-label text-[11px] font-semibold text-navy">
+                      ¿Tienes un cupón de descuento?
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={couponInput}
+                        onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                        placeholder="Ej: MAYOREO20"
+                        className="flex-1 rounded-lg border border-border bg-white px-3 py-1.5 font-mono text-xs uppercase text-navy placeholder:text-muted/60 focus:border-navy focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleApplyCoupon}
+                        disabled={isValidatingCoupon}
+                        className="rounded-lg bg-navy px-3.5 py-1.5 font-label text-xs font-semibold text-white transition-colors hover:bg-navy-light disabled:opacity-50 cursor-pointer"
+                      >
+                        {isValidatingCoupon ? "Validando..." : "Aplicar"}
+                      </button>
+                    </div>
+                    {couponError && (
+                      <p className="font-label text-[11px] text-red-600">{couponError}</p>
+                    )}
+                    {appliedCoupon && (
+                      <div className="flex items-center justify-between font-label text-[11px] text-teal-dark font-semibold">
+                        <span>
+                          Cupón {appliedCoupon.code} aplicado (-{formatPrice(couponDiscountAmount)} COP)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAppliedCoupon(null);
+                            setCouponInput("");
+                          }}
+                          className="text-muted underline hover:text-navy cursor-pointer"
+                        >
+                          Quitar
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   {/* Datos del Cliente */}
